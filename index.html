@@ -407,6 +407,7 @@ window.__getPdf=function(u){
   return fetch("pdf/"+id+".bin").then(function(r){if(!r.ok)throw new Error("http "+r.status);return r.arrayBuffer()}).then(dec).then(function(p){var b=new Blob([p],{type:"application/pdf"});cache[id]=b;return b});
 };
 function saveBlob(b,name){
+  if(window.Android&&Android.savePdf){var fr=new FileReader();fr.onload=function(){Android.savePdf(String(fr.result).split(",")[1],name||"Cotización.pdf")};fr.readAsDataURL(b);note("Abriendo el PDF…");return}
   var url=URL.createObjectURL(b),a=document.createElement("a");a.href=url;a.download=name||"Cotización.pdf";
   document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000);
 }
@@ -452,6 +453,7 @@ function tryPw(pw,remember,silent){
 }
 document.getElementById("lockf").addEventListener("submit",function(e){e.preventDefault();var pw=document.getElementById("pw").value;if(pw)tryPw(pw,document.getElementById("rm").checked,false)});
 var saved=sget("casa_seg_pw");if(saved)tryPw(saved,true,true);else setTimeout(function(){var p=document.getElementById("pw");if(p)p.focus()},300);
+var loadedAt=Date.now();document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&Date.now()-loadedAt>15*60*1000)location.reload()});
 if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
 })();
 </script>
