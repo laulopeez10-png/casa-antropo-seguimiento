@@ -311,11 +311,23 @@ main .wrap.swap .grid>*:nth-child(n+6){animation-delay:.34s}
 .logos img{transition:transform .6s var(--ease)}
 .logos:active img{transform:scale(.96)}
 /* ---------- solo lectura ---------- */
-#add,[data-dl],[data-addq],[data-delq],[data-del],[data-fin],[data-segin],[data-flog],[data-log],[data-create],[data-newday],.flogrow,.qx{display:none!important}
-.pill[data-pill]{pointer-events:none}
-#ov input,#ov textarea,#ov select{pointer-events:none;background:transparent!important;border-color:transparent!important;padding-left:0!important;color:inherit}
-#ov [data-set]{pointer-events:none}
-#ov [data-set][aria-pressed=false]{opacity:.35}
+[data-dl]{display:none!important}
+body.ro #add,body.ro [data-addq],body.ro [data-delq],body.ro [data-del],body.ro [data-fin],body.ro [data-segin],body.ro [data-flog],body.ro [data-log],body.ro [data-create],body.ro [data-newday],body.ro .flogrow,body.ro .qx{display:none!important}
+body.ro .pill[data-pill]{pointer-events:none}
+body.ro #ov input,body.ro #ov textarea,body.ro #ov select{pointer-events:none;background:transparent!important;border-color:transparent!important;padding-left:0!important;color:inherit}
+body.ro #ov [data-set]{pointer-events:none}
+body.ro #ov [data-set][aria-pressed=false]{opacity:.35}
+.ro-tag .ed{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--fg);color:var(--bg);font-weight:700;text-decoration:none}
+#tok{position:fixed;inset:0;z-index:90;background:rgba(10,15,30,.55);display:flex;align-items:flex-end;justify-content:center}
+#tok[hidden]{display:none!important}
+#tok form{width:100%;max-width:520px;background:var(--bg);border-radius:18px 18px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px;animation:sheetUp .6s var(--ease) both}
+#tok h2{margin:0;font:700 18px var(--f-data);color:var(--fg)}
+#tok p{margin:0;font-size:14px;line-height:1.45;color:var(--muted)}
+#tok input{min-height:50px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:500 15px var(--f-body);padding:0 14px}
+#tok .row{display:flex;gap:10px}
+#tok button{flex:1;min-height:50px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--fg);font:700 15px var(--f-body)}
+#tok button[type=submit]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+#tok .err{color:var(--alert);font-size:14px;min-height:18px}
 .ro-tag{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--muted)}
 .ro-tag button{border:0;background:transparent;color:inherit;text-decoration:underline;font:inherit;padding:4px;cursor:pointer}
 /* ---------- pantalla de acceso ---------- */
@@ -381,24 +393,58 @@ main .wrap.swap .grid>*:nth-child(n+6){animation-delay:.34s}
   <button type="submit" id="go">Entrar</button>
   <div class="err" id="err" role="alert"></div>
 </form></div>
+<div id="tok" hidden><form id="tokf">
+  <h2>Activar edición</h2>
+  <p>Pegá la clave de edición (el token de GitHub). Queda guardada solo en este celular.</p>
+  <input id="tokv" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="Clave de edición">
+  <div class="err" id="tokerr" role="alert"></div>
+  <div class="row"><button type="button" id="tokx">Cancelar</button><button type="submit" id="tokok">Activar</button></div>
+</form></div>
 <script>
 (function(){
 "use strict";
-window.__RO=true;window.__locked=true;
+var REPO="laulopeez10-png/casa-antropo-seguimiento";
+var TOK=null;try{TOK=localStorage.getItem("casa_seg_tok")}catch(e){}
+window.__RO=!TOK;window.__locked=true;
 var KEY=null,DATA=null,cache={},resolveReady,ready=new Promise(function(r){resolveReady=r});
 function b64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 function sget(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function sset(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}}
 function note(t){var n=document.getElementById("note");if(!n)return;n.textContent=t;n.hidden=false;clearTimeout(note.t);note.t=setTimeout(function(){n.hidden=true},2600)}
-window.__roToast=function(){note("Solo lectura. Los cambios se cargan desde el chat.")};
+window.__roToast=function(){note("Solo lectura. Para editar, activá la edición.")};
+function b64enc(u8){var s="";for(var i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return btoa(s)}
+function api(path,opt,tok){opt=opt||{};opt.headers=Object.assign({"Authorization":"Bearer "+(tok||TOK),"Accept":"application/vnd.github+json"},opt.headers||{});
+  return fetch("https://api.github.com/repos/"+REPO+path,opt).then(function(r){if(!r.ok)throw new Error("gh "+r.status);return r.json()})}
+function ghGet(){return api("/contents/data.bin?ref=main&t="+Date.now(),{cache:"no-store"}).then(function(j){return{sha:j.sha,buf:b64(j.content.replace(/\s/g,"")).buffer}})}
+function encData(o){var iv=crypto.getRandomValues(new Uint8Array(12));return crypto.subtle.encrypt({name:"AES-GCM",iv:iv},KEY,new TextEncoder().encode(JSON.stringify(o))).then(function(ct){var u=new Uint8Array(12+ct.byteLength);u.set(iv);u.set(new Uint8Array(ct),12);return u})}
+function nowStr(){var d=new Date();function p(n){return(n<10?"0":"")+n}return p(d.getDate())+"/"+p(d.getMonth()+1)+"/"+d.getFullYear()+" "+p(d.getHours())+":"+p(d.getMinutes())}
+var listeners={},saving=Promise.resolve();
+function snap(n){var src=(DATA&&DATA[n])||{};return{docs:Object.keys(src).map(function(id){return{id:id,data:function(){return JSON.parse(JSON.stringify(src[id]))}}})}}
+function emit(n){(listeners[n]||[]).forEach(function(cb){try{cb(snap(n))}catch(e){}})}
+function stamp(){var t=document.getElementById("rotime");if(t&&DATA)t.textContent=DATA.generado||""}
+function tryPersist(apply,label,n){
+  return ghGet().then(function(g){return dec(g.buf).then(function(p){
+    var latest=JSON.parse(new TextDecoder().decode(p));apply(latest);latest.generado=nowStr();
+    return encData(latest).then(function(u8){
+      return api("/contents/data.bin",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:label,content:b64enc(u8),sha:g.sha,branch:"main"})})
+    }).then(function(){DATA=latest;emit("leads");emit("precios");stamp();note("Guardado")})
+  })}).catch(function(e){
+    if(n<2&&/gh 409|gh 422/.test(String(e&&e.message)))return tryPersist(apply,label,n+1);
+    note(/gh 401|gh 403/.test(String(e&&e.message))?"La clave de edición no sirve más. Volvé a activarla.":"No se pudo guardar. Revisá la conexión y volvé a intentar.");
+    throw e});
+}
+function persist(apply,label){saving=saving.catch(function(){}).then(function(){return tryPersist(apply,label,0)});return saving}
+function upd(n,id,patch){return function(d){d[n]=d[n]||{};d[n][id]=Object.assign({},d[n][id]||{},JSON.parse(JSON.stringify(patch)))}}
 function dec(buf){var a=new Uint8Array(buf);return crypto.subtle.decrypt({name:"AES-GCM",iv:a.slice(0,12)},KEY,a.slice(12))}
 function unlock(pw){
   var meta;
   return fetch("meta.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(m){meta=m;
     return crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"])
   }).then(function(base){
-    return crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(meta.salt),iterations:meta.iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"])
-  }).then(function(k){KEY=k;return fetch("data.bin?v="+meta.v,{cache:"no-store"})}).then(function(r){return r.arrayBuffer()}).then(dec).then(function(p){
+    return crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(meta.salt),iterations:meta.iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])
+  }).then(function(k){KEY=k;
+    if(TOK)return ghGet().then(function(g){return g.buf}).catch(function(){return fetch("data.bin?v="+meta.v,{cache:"no-store"}).then(function(r){return r.arrayBuffer()})});
+    return fetch("data.bin?v="+meta.v,{cache:"no-store"}).then(function(r){return r.arrayBuffer()})}).then(dec).then(function(p){
     DATA=JSON.parse(new TextDecoder().decode(p));return DATA});
 }
 window.__getPdf=function(u){
@@ -420,13 +466,20 @@ document.addEventListener("click",function(e){
     window.__getPdf(a.getAttribute("href")).then(function(b){saveBlob(b,nm||"Cotización.pdf")}).catch(function(){note("No se pudo abrir el PDF.")});
     return}
   var ro=e.target.closest&&e.target.closest("[data-pill],[data-pick],[data-set],[data-fin],[data-segin],[data-flog],[data-log],[data-addq],[data-delq],[data-del],[data-create],[data-newday]");
-  if(ro){e.preventDefault();e.stopPropagation();window.__roToast()}
+  if(ro&&window.__RO){e.preventDefault();e.stopPropagation();window.__roToast()}
 },true);
 // descargas: guarda el archivo con su nombre
 var dlApi={save:function(o){saveBlob(o.data,o.filename);return Promise.resolve()}};
 var fakeDb={collection:function(n){return{
-  onSnapshot:function(cb){ready.then(function(){var src=(DATA&&DATA[n])||{};cb({docs:Object.keys(src).map(function(id){return{id:id,data:function(){return JSON.parse(JSON.stringify(src[id]))}}})})});return function(){}},
-  doc:function(){var no=function(){window.__roToast();return Promise.reject(new Error("solo lectura"))};return{update:no,set:no,delete:no}}
+  onSnapshot:function(cb){(listeners[n]=listeners[n]||[]).push(cb);ready.then(function(){cb(snap(n))});return function(){}},
+  doc:function(id){
+    if(window.__RO){var no=function(){window.__roToast();return Promise.reject(new Error("solo lectura"))};return{update:no,set:no,delete:no}}
+    var nm=(DATA&&DATA[n]&&DATA[n][id]&&DATA[n][id].cliente)||id;
+    return{
+      update:function(p){upd(n,id,p)(DATA);return persist(upd(n,id,p),"App: cambios en "+nm)},
+      set:function(o){var f=function(d){d[n]=d[n]||{};d[n][id]=JSON.parse(JSON.stringify(o))};f(DATA);return persist(f,"App: nuevo "+((o&&o.cliente)||id))},
+      delete:function(){var f=function(d){if(d[n])delete d[n][id]};f(DATA);return persist(f,"App: borra "+nm)}
+    }}
 }}};
 window.claude={use:function(n){if(n==="db")return ready.then(function(){return fakeDb});if(n==="downloads")return ready.then(function(){return dlApi});return Promise.resolve(null)}};
 window.__swap=function(dir){
@@ -434,13 +487,23 @@ window.__swap=function(dir){
   [w,h].forEach(function(el){if(!el)return;el.style.setProperty("--dx",(dir<0?-28:28)+"px");el.classList.remove("swap");void el.offsetWidth;el.classList.add("swap")});
   clearTimeout(window.__swap.t);window.__swap.t=setTimeout(function(){[w,h].forEach(function(el){if(el)el.classList.remove("swap")})},1500);
 };
+document.getElementById("tokx").addEventListener("click",function(){document.getElementById("tok").hidden=true});
+document.getElementById("tokf").addEventListener("submit",function(e){e.preventDefault();
+  var v=document.getElementById("tokv").value.trim(),er=document.getElementById("tokerr"),b=document.getElementById("tokok");if(!v)return;
+  b.disabled=true;b.textContent="Revisando…";er.textContent="";
+  api("",{cache:"no-store"},v).then(function(j){if(!j.permissions||!j.permissions.push)throw new Error("sin permiso");sset("casa_seg_tok",v);location.reload()})
+  .catch(function(){b.disabled=false;b.textContent="Activar";er.textContent="Esa clave no tiene permiso para editar este repositorio."})});
 function done(){
+  document.body.classList.toggle("ro",!!window.__RO);
   window.__locked=false;document.getElementById("lock").hidden=true;resolveReady();
   setTimeout(function(){window.__swap(1)},30);
   var sub=document.querySelector(".hero .wrap");
   if(sub&&!document.getElementById("rotag")){var d=document.createElement("div");d.className="ro-tag";d.id="rotag";
-    d.innerHTML='Datos al '+(DATA.generado||"")+' · solo lectura <button type="button" id="lockout">Cerrar sesión</button>';sub.appendChild(d);
-    document.getElementById("lockout").addEventListener("click",function(){sset("casa_seg_pw",null);location.reload()})}
+    d.innerHTML='Datos al <span id="rotime"></span> · '+(window.__RO?'solo lectura <button type="button" id="edon">Activar edición</button>':'<span class="ed">Modo edición</span> <button type="button" id="edoff">Salir de edición</button>')+' <button type="button" id="lockout">Cerrar sesión</button>';sub.appendChild(d);stamp();
+    document.getElementById("lockout").addEventListener("click",function(){sset("casa_seg_pw",null);location.reload()});
+    var on=document.getElementById("edon"),off=document.getElementById("edoff");
+    if(on)on.addEventListener("click",function(){document.getElementById("tok").hidden=false;setTimeout(function(){document.getElementById("tokv").focus()},300)});
+    if(off)off.addEventListener("click",function(){sset("casa_seg_tok",null);location.reload()})}
 }
 function tryPw(pw,remember,silent){
   var btn=document.getElementById("go"),err=document.getElementById("err");
