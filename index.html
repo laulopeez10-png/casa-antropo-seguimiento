@@ -131,6 +131,7 @@ main{padding-block:16px calc(var(--navh) + 96px + env(safe-area-inset-bottom,0px
 .meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px}
 .meta .date{font:600 14px var(--f-data)}
 .meta span{white-space:nowrap}
+.meta span:not(.date){white-space:normal;min-width:0}
 .sub{font-size:13px;color:var(--muted)}
 .follow{display:inline-flex;align-self:flex-start;align-items:center;border-radius:8px;padding:4px 10px;font-size:13px;background:var(--surface2)}
 .follow.due{background:var(--alert-bg);color:var(--alert);font-weight:600}
